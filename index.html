@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instituto Chaya | Gerador de Folha de Ponto</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{--navy:#203b59;--blue:#355b82;--line:#d4dce5;--pale:#eef2f6;--ink:#253244;--muted:#65758a;--green:#176b43;--amber:#8a590b;--red:#a12b2b}
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:var(--ink);font:14px Arial,Helvetica,sans-serif}
+header{background:var(--navy);color:#fff;padding:22px max(18px,calc((100% - 1180px)/2))}header h1{font-size:22px;margin:0 0 5px}header p{margin:0;color:#dce6ef}
+main{max-width:1180px;margin:22px auto;padding:0 16px 45px}.card{background:#fff;border:1px solid var(--line);border-radius:11px;padding:18px;margin-bottom:15px;box-shadow:0 2px 8px #203b590a}
+h2{font-size:17px;color:var(--navy);margin:0 0 13px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.field{display:flex;flex-direction:column;gap:5px}.field label{font-size:12px;font-weight:bold;color:#526174}
+input,select,button{font:inherit}input[type=file],input[type=text],input[type=month],select{width:100%;min-width:0;border:1px solid #cbd5e1;border-radius:7px;padding:9px;background:#fff}
+button{border:0;border-radius:8px;padding:10px 15px;background:var(--navy);color:white;font-weight:bold;cursor:pointer}button.secondary{background:#e9eef4;color:var(--navy);border:1px solid #cbd5e1}button:disabled{opacity:.45;cursor:not-allowed}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}.radios{display:flex;flex-wrap:wrap;gap:14px;margin-top:13px}.radios label{display:flex;gap:6px;align-items:center}
+.note{background:#fff7e6;border:1px solid #ecd29b;color:#714b0c;padding:11px 13px;border-radius:8px;margin:12px 0}.small{font-size:12px;color:var(--muted)}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{background:var(--pale);border-radius:8px;padding:12px}.stat b{display:block;font-size:22px;color:var(--navy)}
+.table-wrap{overflow:auto;max-height:520px;border:1px solid var(--line);border-radius:8px}table{width:100%;border-collapse:collapse;font-size:12px}th{background:var(--navy);color:#fff;text-align:left;padding:8px;white-space:nowrap}td{padding:7px;border:1px solid var(--line);vertical-align:middle}tbody tr:nth-child(even){background:#f1f4f8}.status-ok{color:var(--green);font-weight:bold}.status-pend{color:var(--amber);font-weight:bold}.hidden{display:none!important}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:20px}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:repeat(2,1fr)}}@media(max-width:520px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}header{padding:18px}}
+</style>
+</head>
+<body>
+<header><h1>INSTITUTO CHAYA — FOLHA DE PONTO</h1><p>Importação, conferência e geração individual em Excel e PDF</p></header>
+<main>
+<section class="card">
+<h2>1. Importar planilha</h2>
+<div class="field"><label for="file">Planilha de horários (.xlsx ou .xls)</label><input id="file" type="file" accept=".xlsx,.xls"></div>
+<div class="actions"><button id="loadBtn">Importar e analisar</button></div>
+<div id="importMsg" class="small" style="margin-top:9px">Os dados são processados localmente no navegador. Nenhuma planilha é enviada a um servidor.</div>
+</section>
+<section class="card">
+<h2>2. Selecionar profissionais e competências</h2>
+<div class="grid">
+<div class="field"><label>Quem gerar</label><select id="scope"><option value="one">Somente um profissional</option><option value="pair" selected>Instrutor + auxiliar vinculado ao núcleo</option><option value="nucleus">Todos do núcleo</option><option value="all">Todos da planilha</option></select></div>
+<div class="field"><label>Núcleo</label><select id="nucleus"><option value="">Importe a planilha primeiro</option></select></div>
+<div class="field"><label>Profissional principal</label><select id="professional"><option value="">Selecione</option></select></div>
+<div class="field"><label>Competência inicial</label><input id="fromMonth" type="month" value="2025-10"></div>
+<div class="field"><label>Competência final</label><input id="toMonth" type="month" value="2026-12"></div>
+<div class="field"><label>Mês único</label><input id="singleMonth" type="month" value="2025-10"></div>
+<div class="field"><label>Formato</label><select id="format"><option value="both">Excel + PDF</option><option value="xlsx">Somente Excel</option><option value="pdf">Somente PDF</option></select></div>
+<div class="field"><label>Projeto</label><input id="project" type="text" value="Esporte e Vida Chaya"></div>
+</div>
+<div class="radios">
+<label><input type="radio" name="period" value="range" checked> Vários meses (intervalo)</label>
+<label><input type="radio" name="period" value="single"> Somente um mês</label>
+<label><input type="radio" name="period" value="all"> Todo período da planilha</label>
+</div>
+<div class="actions"><button id="previewBtn" disabled>Montar conferência</button></div>
+</section>
+<section class="card">
+<h2>3. Conferir e informar os registros reais</h2>
+<div id="summary" class="small">Importe a planilha para começar.</div>
+<div id="previewArea" class="hidden">
+<div class="note"><b>Integridade dos registros:</b> a grade é tratada como horário previsto, não como prova de execução. Preencha entrada e saída efetivamente registradas e marque “Confirmado”. O sistema não inventa variações de minutos, presença ou planejamento. Planejamento aparece na coluna Turma como “Planejamento”, conforme o modelo oficial enviado.</div>
+<div class="stats" id="stats"></div>
+<p class="small">Os horários abaixo começam vazios. Só confirme uma linha depois de conferir a realização e os horários reais. Diferenças entre instrutor e auxiliar devem vir de registros individuais, não de variação automática.</p>
+<div class="table-wrap"><table id="records"><thead><tr><th>Profissional</th><th>Competência</th><th>Data</th><th>Atividade</th><th>Turma</th><th>Horário previsto</th><th>Entrada real</th><th>Saída real</th><th>Confirmar</th><th>Situação</th></tr></thead><tbody></tbody></table></div>
+<div class="actions"><button id="generateBtn" disabled>Gerar arquivos</button><button id="zipBtn" class="secondary" disabled>Baixar todos em ZIP</button></div>
+<div id="exportMsg" class="small" style="margin-top:9px"></div>
+</div>
+</section>
+<section class="card">
+<h2>4. Regras do sistema</h2>
+<ul>
+<li>Aulas e planejamento são atividades distintas. A turma de planejamento aparece na coluna “Turma” como <b>Planejamento</b>, conforme a folha oficial.</li>
+<li>As 8 horas semanais de planejamento só serão incluídas quando constarem na planilha e forem confirmadas como realizadas.</li>
+<li>Feriados nacionais e uma base municipal inicial, por município, são identificados. A base municipal reúne datas localizadas em calendários oficiais do TJRJ/TRF2 para municípios listados no código; não representa ainda certificação completa dos 92 municípios. O sistema sinaliza a data e exige conferência, sem apagar registros automaticamente.</li>
+<li>Não há preenchimento automático para atingir 80 horas mensais. A carga efetiva é somada a partir das linhas confirmadas.</li>
+<li>Não são criadas batidas diferentes entre colegas por sorteio ou simulação. Cada profissional deve ter seus próprios horários reais.</li>
+</ul>
+<p class="small">O PDF oficial recebido contém identificação do projeto, profissional, atuação, núcleo, local, período, carga semanal prevista, tabela diária, totais, feriados aplicáveis e campos de assinatura do profissional e responsável/coordenação. Este sistema reproduz essa organização em formato digital.</p>
+</section>
+</main>
+<footer>Instituto Chaya • Confira os registros antes da impressão e assinatura</footer>
+<script>
+const $=id=>document.getElementById(id);
+let rows=[],headers=[],entries=[],fileName='';
+const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const dayMap={'domingo':0,'dom':0,'segunda':1,'segunda-feira':1,'seg':1,'terça':2,'terca':2,'terça-feira':2,'terca-feira':2,'ter':2,'quarta':3,'quarta-feira':3,'qua':3,'quinta':4,'quinta-feira':4,'qui':4,'sexta':5,'sexta-feira':5,'sex':5,'sábado':6,'sabado':6,'sab':6};
+const national={'01-01':'Confraternização Universal','04-03':'Paixão de Cristo (data móvel; conferir calendário anual)','04-21':'Tiradentes','05-01':'Dia do Trabalhador','09-07':'Independência do Brasil','10-12':'Nossa Senhora Aparecida','11-02':'Finados','11-15':'Proclamação da República','11-20':'Dia Nacional de Zumbi e da Consciência Negra','12-25':'Natal'};
+/* Base municipal inicial: datas recorrentes identificadas em calendários do TJRJ/TRF2.
+   Confirme a lei municipal vigente antes de tratar a data como ausência justificada. */
+const municipalHolidays={
+ 'nilopolis':{'08-21':'Emancipação do Município','12-08':'Nossa Senhora da Conceição'},
+ 'rio de janeiro':{'01-20':'São Sebastião','04-23':'São Jorge'},
+ 'tres rios':{'01-20':'São Sebastião','12-26':'Emancipação do Município'},
+ 'campos dos goytacazes':{'01-15':'Santo Amaro','08-06':'São Salvador'},
+ 'belford roxo':{'04-03':'Emancipação do Município','12-08':'Nossa Senhora da Conceição'},
+ 'duque de caxias':{'06-13':'Santo Antônio'},
+ 'guapimirim':{'08-15':'Nossa Senhora da Ajuda','11-25':'Emancipação do Município'},
+ 'japeri':{'06-30':'Aniversário da Cidade','12-08':'Nossa Senhora da Conceição'},
+ 'mage':{'06-09':'Aniversário da Cidade','09-15':'Nossa Senhora da Piedade'},
+ 'mesquita':{'09-25':'Aniversário de Mesquita','11-27':'Nossa Senhora das Graças'},
+ 'nova iguacu':{'01-15':'Emancipação do Município','06-13':'Santo Antônio'},
+ 'queimados':{'11-25':'Emancipação do Município','12-08':'Nossa Senhora da Conceição'},
+ 'sao joao de meriti':{'06-24':'São João','08-21':'Emancipação do Município'},
+ 'paraiba do sul':{'01-15':'Fundação da Cidade','06-29':'São Pedro e São Paulo'},
+ 'petropolis':{'03-16':'Fundação da Cidade','06-29':'Chegada dos Colonos Alemães','10-19':'São Pedro de Alcântara'},
+ 'vassouras':{'09-29':'Emancipação do Município','12-08':'Nossa Senhora da Conceição'},
+ 'engenheiro paulo de frontin':{'08-15':'Nossa Senhora da Soledade','10-04':'Emancipação do Município'},
+ 'mendes':{'07-11':'Emancipação do Município','09-14':'Santa Cruz'},
+ 'miguel pereira':{'06-13':'Santo Antônio','08-15':'Nossa Senhora da Glória','10-25':'Emancipação do Município'},
+ 'paty do alferes':{'12-08':'Nossa Senhora da Conceição','12-15':'Emancipação do Município'},
+ 'paracambi':{'06-29':'São Pedro e São Paulo','08-08':'Aniversário da Cidade'},
+ 'macae':{'06-24':'São João','07-29':'Aniversário da Cidade'},
+ 'itaborai':{'06-24':'São João'},
+ 'niteroi':{'06-24':'São João'},
+ 'sao pedro da aldeia':{'06-29':'São Pedro'},
+ 'volta redonda':{'07-17':'Aniversário da Cidade'},
+ 'teresopolis':{'07-06':'Aniversário da Cidade','10-15':'Santa Teresa'},
+ 'sao goncalo':{'09-22':'Aniversário da Cidade'},
+ 'resende':{'09-29':'Aniversário da Cidade'}
+};
+function col(...names){for(const n of names){let i=headers.findIndex(h=>norm(h)===norm(n));if(i>=0)return i}return -1}
+function val(r,...names){let i=col(...names);return i<0?'':r[i]??''}
+function person(r){return String(val(r,'Profissional','Nome do profissional','Nome')).trim()}
+function role(r){return String(val(r,'Função','Atuação','Cargo')).trim()}
+function nuc(r){return String(val(r,'Núcleo','Numero do núcleo')).trim()}
+function monthKey(v){let s=String(v??'').trim();let m=s.match(/(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*[\/ -](20\d{2})/i);if(m){let n=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'].indexOf(m[1].toLowerCase())+1;return m[2]+'-'+String(n).padStart(2,'0')}let d=s.match(/^(0?[1-9]|1[0-2])[\/.-](20\d{2})$/);return d?d[2]+'-'+d[1].padStart(2,'0'):''}
+function monthName(k){let [y,m]=k.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'})}
+function parseSlots(v){let out=[];String(v??'').split('|').forEach(part=>{let m=part.match(/(\d{1,2}:\d{2})\s*(?:às|as|[-–])\s*(\d{1,2}:\d{2})/i);if(!m)return;let tail=norm(part.slice(m.index+m[0].length));let ds=[];Object.keys(dayMap).sort((a,b)=>b.length-a.length).forEach(d=>{if(new RegExp('(^|[^a-z])'+d.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^a-z]|$)').test(tail)&&!ds.includes(dayMap[d]))ds.push(dayMap[d])});out.push({start:m[1],end:m[2],days:ds})});return out}
+function dateISO(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function timeMin(t){let m=String(t||'').match(/^(\d{1,2}):(\d{2})$/);return m?+m[1]*60 + +m[2]:null}
+function duration(a,b){let x=timeMin(a),y=timeMin(b);return x===null||y===null||y<=x?0:y-x}
+function hhmm(n){return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')}
+function dateBR(s){return s.split('-').reverse().join('/')}
+function holiday(s,city){let md=s.slice(5,10),n=norm(city||'');return national[md]||((municipalHolidays[n]||{})[md])||''}
+function escapeHTML(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function readWorkbook(file){return new Promise((resolve,reject)=>{let fr=new FileReader();fr.onload=e=>{try{let wb=XLSX.read(e.target.result,{type:'array'});let ws=wb.Sheets['Horários por equipe']||wb.Sheets[wb.SheetNames[0]];let a=XLSX.utils.sheet_to_json(ws,{header:1,defval:''});headers=(a.shift()||[]).map(String);resolve(a.filter(r=>r.some(x=>String(x).trim())))}catch(err){reject(err)}};fr.onerror=reject;fr.readAsArrayBuffer(file)})}
+$('loadBtn').onclick=async()=>{let f=$('file').files[0];if(!f){$('importMsg').textContent='Selecione uma planilha.';return}try{rows=await readWorkbook(f);fileName=f.name;populate()}catch(e){$('importMsg').textContent='Erro ao ler arquivo: '+e.message}};
+function populate(){let ps=[...new Set(rows.map(person).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));let ns=[...new Set(rows.map(nuc).filter(Boolean))].sort();$('professional').innerHTML='<option value="">Selecione</option>'+ps.map(x=>`<option>${escapeHTML(x)}</option>`).join('');$('nucleus').innerHTML='<option value="">Selecione</option>'+ns.map(x=>`<option>${escapeHTML(x)}</option>`).join('');$('previewBtn').disabled=false;$('importMsg').innerHTML=`<span style="color:var(--green);font-weight:bold">Importada: ${escapeHTML(fileName)} — ${rows.length} linhas; ${ps.length} profissionais; ${ns.length} núcleos.</span>`}
+function filteredRows(){let scope=$('scope').value,p=$('professional').value,n=$('nucleus').value,period=document.querySelector('input[name=period]:checked').value,lo=$('fromMonth').value,hi=$('toMonth').value,one=$('singleMonth').value;let candidates=rows.filter(r=>{let k=monthKey(val(r,'Mês','Competência','Mes'));if(!k)return false;if(period==='single'&&k!==one)return false;if(period==='range'&&(k<lo||k>hi))return false;return true});if(scope==='one')return candidates.filter(r=>person(r)===p);if(scope==='pair'){let base=candidates.find(r=>person(r)===p);if(!base)return [];return candidates.filter(r=>nuc(r)===nuc(base)&&monthKey(val(r,'Mês','Competência','Mes'))===monthKey(val(base,'Mês','Competência','Mes'))&&(person(r)===p||/auxiliar|monitor/i.test(role(r))))}if(scope==='nucleus')return candidates.filter(r=>nuc(r)===n);return candidates}
+function buildEntries(){let selected=filteredRows();if(!selected.length){alert('Nenhum registro encontrado. Confira profissional, núcleo e competência.');return}let out=[];selected.forEach(r=>{let mk=monthKey(val(r,'Mês','Competência','Mes'));if(!mk)return;let [y,m]=mk.split('-').map(Number),acts=[];['T1','T2','T3','T4'].forEach((c,i)=>parseSlots(val(r,c,'Turma '+(i+1))).forEach(s=>acts.push({...s,activity:val(r,'Modalidade','Atividade')||'Aula',turma:'Turma 0'+(i+1)})));parseSlots(val(r,'Planejamento')).forEach(s=>acts.push({...s,activity:'Planejamento',turma:'Planejamento'}));let first=new Date(y,m-1,1),last=new Date(y,m,0);for(let d=new Date(first);d<=last;d.setDate(d.getDate()+1)){acts.filter(a=>a.days.includes(d.getDay())).forEach(a=>{let dt=dateISO(d),city=val(r,'Município','Cidade')||'Nilópolis',hol=holiday(dt,city);out.push({professional:person(r),role:role(r),nucleus:nuc(r),location:val(r,'Subnúcleo (endereço)','Local','Endereço'),address:val(r,'Endereço completo'),city,state:val(r,'Estado')||'RJ',month:mk,date:dt,activity:a.activity,turma:a.turma,scheduledStart:a.start,scheduledEnd:a.end,actualStart:'',actualEnd:'',confirmed:false,holiday:hol})})}});entries=out;render()}
+function render(){let confirmed=entries.filter(x=>x.confirmed).length;let people=new Set(entries.map(x=>x.professional)).size,months=new Set(entries.map(x=>x.month)).size;$('previewArea').classList.remove('hidden');$('stats').innerHTML=[['Profissionais',people],['Competências',months],['Linhas previstas',entries.length],['Confirmadas',confirmed]].map(a=>`<div class="stat"><b>${a[1]}</b>${a[0]}</div>`).join('');let body=$('records').querySelector('tbody');body.innerHTML=entries.map((x,i)=>`<tr><td>${escapeHTML(x.professional)}<br><span class="small">${escapeHTML(x.role)}</span></td><td>${escapeHTML(monthName(x.month))}</td><td>${dateBR(x.date)}${x.holiday?'<br><span style="color:var(--red)">'+escapeHTML(x.holiday)+'</span>':''}</td><td>${escapeHTML(x.activity)}</td><td>${escapeHTML(x.turma)}</td><td>${x.scheduledStart} às ${x.scheduledEnd}</td><td><input type="text" maxlength="5" placeholder="HH:MM" value="${x.actualStart}" data-i="${i}" data-f="actualStart" style="width:76px"></td><td><input type="text" maxlength="5" placeholder="HH:MM" value="${x.actualEnd}" data-i="${i}" data-f="actualEnd" style="width:76px"></td><td><input type="checkbox" data-i="${i}" data-f="confirmed" ${x.confirmed?'checked':''}></td><td class="${x.confirmed?'status-ok':'status-pend'}">${x.confirmed?'CONFIRMADO':'PENDENTE'}</td></tr>`).join('');body.querySelectorAll('input').forEach(el=>el.onchange=()=>{let x=entries[+el.dataset.i],f=el.dataset.f;if(f==='confirmed'){if(el.checked&&(!/^\d{1,2}:\d{2}$/.test(x.actualStart)||!/^\d{1,2}:\d{2}$/.test(x.actualEnd)||!duration(x.actualStart,x.actualEnd))){el.checked=false;alert('Informe horários reais válidos antes de confirmar.');return}if(el.checked&&x.holiday){el.checked=false;alert('Data identificada como feriado. Confirme a natureza e a realização antes de validar.');return}x.confirmed=el.checked}else{x[f]=el.value.trim();x.confirmed=false}render()});$('generateBtn').disabled=!entries.some(x=>x.confirmed);$('zipBtn').disabled=!entries.length}
+$('previewBtn').onclick=buildEntries;
+function hoursText(rows){let mins=rows.reduce((s,x)=>s+duration(x.actualStart,x.actualEnd),0);return hhmm(mins)}
+function getMeta(name,mk){return rows.find(r=>person(r)===name&&monthKey(val(r,'Mês','Competência','Mes'))===mk)||{}}
+function audit(items){let problems=[];let byDay={};items.filter(x=>x.confirmed).forEach(x=>{let k=x.professional+'|'+x.date;(byDay[k]??=[]).push(x)});Object.values(byDay).forEach(a=>{a.sort((x,y)=>timeMin(x.actualStart)-timeMin(y.actualStart));for(let i=1;i<a.length;i++)if(timeMin(a[i-1].actualEnd)>timeMin(a[i].actualStart))problems.push('Sobreposição: '+a[i].professional+' em '+dateBR(a[i].date))});return problems}
+function exportXlsx(name,mk,list){let meta=getMeta(name,mk),ok=list.filter(x=>x.confirmed),data=[['FOLHA DE PONTO'],['Projeto',$('project').value,'Competência',monthName(mk)],['Profissional',name,'Atuação',role(meta)],['Núcleo',nuc(meta),'Local',val(meta,'Subnúcleo (endereço)','Local','Endereço')],['Período',`01/${mk.slice(5,7)}/${mk.slice(0,4)} a ${new Date(+mk.slice(0,4),+mk.slice(5,7),0).getDate()}/${mk.slice(5,7)}/${mk.slice(0,4)}`,'Carga semanal prevista',val(meta,'Carga semanal prevista')||'Conforme grade'],[],['Data','Entrada','Saída','Horas','Excesso','Núcleo','Atividade','Turma','Horário atividade']];ok.sort((a,b)=>a.date.localeCompare(b.date)||timeMin(a.actualStart)-timeMin(b.actualStart)).forEach(x=>data.push([dateBR(x.date),x.actualStart,x.actualEnd,hhmm(duration(x.actualStart,x.actualEnd)),'00:00',x.nucleus,x.activity,x.turma,x.scheduledStart+' às '+x.scheduledEnd]));let total=ok.reduce((s,x)=>s+duration(x.actualStart,x.actualEnd),0);data.push([],['Total de dias com atividades',new Set(ok.map(x=>x.date)).size,'Total de horas registradas',hhmm(total)],[],['FERIADOS APLICÁVEIS NO MÊS']);[...new Set(list.filter(x=>x.holiday).map(x=>x.date+' — '+x.holiday))].forEach(x=>data.push([x]));data.push([],['Assinatura do profissional','','Responsável / Coordenação']);let ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=[{wch:17},{wch:12},{wch:12},{wch:10},{wch:10},{wch:10},{wch:22},{wch:20},{wch:23}];let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Folha de ponto');return XLSX.write(wb,{bookType:'xlsx',type:'array'})}
+function exportPdf(name,mk,list){let {jsPDF}=window.jspdf,doc=new jsPDF({orientation:'landscape',unit:'mm',format:'a4'}),meta=getMeta(name,mk),ok=list.filter(x=>x.confirmed).sort((a,b)=>a.date.localeCompare(b.date)||timeMin(a.actualStart)-timeMin(b.actualStart));doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('FOLHA DE PONTO',148,13,{align:'center'});doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text('Projeto: '+$('project').value+'   |   Competência: '+monthName(mk),148,19,{align:'center'});doc.autoTable({startY:24,theme:'grid',styles:{fontSize:8,cellPadding:2},body:[['Profissional',name,'Atuação',role(meta)],['Núcleo',nuc(meta),'Local',String(val(meta,'Subnúcleo (endereço)','Local','Endereço')||'')],['Período',`01/${mk.slice(5,7)}/${mk.slice(0,4)} a ${new Date(+mk.slice(0,4),+mk.slice(5,7),0).getDate()}/${mk.slice(5,7)}/${mk.slice(0,4)}`,'Carga semanal prevista',String(val(meta,'Carga semanal prevista')||'Conforme grade')]],columnStyles:{0:{fontStyle:'bold',cellWidth:20},1:{cellWidth:75},2:{fontStyle:'bold',cellWidth:28},3:{cellWidth:150}}});doc.setFont('helvetica','bold');doc.text('REGISTRO DIÁRIO',14,doc.lastAutoTable.finalY+10);doc.autoTable({startY:doc.lastAutoTable.finalY+13,head:[['Data','Entrada','Saída','Horas','Excesso','Núcleo','Atividade','Turma','Horário atividade']],body:ok.map(x=>[dateBR(x.date),x.actualStart,x.actualEnd,hhmm(duration(x.actualStart,x.actualEnd)),'00:00',x.nucleus,x.activity,x.turma,x.scheduledStart+' às '+x.scheduledEnd]),theme:'grid',styles:{fontSize:7,cellPadding:1.7},headStyles:{fillColor:[32,59,89]},alternateRowStyles:{fillColor:[242,245,248]},margin:{left:14,right:14}});let y=doc.lastAutoTable.finalY+8;if(y>175){doc.addPage();y=18}let total=ok.reduce((s,x)=>s+duration(x.actualStart,x.actualEnd),0);doc.setFontSize(9);doc.text(`Total de dias com atividades: ${new Set(ok.map(x=>x.date)).size}`,18,y);doc.text('Total de horas registradas: '+hhmm(total),155,y);y+=12;let hol=[...new Set(list.filter(x=>x.holiday).map(x=>dateBR(x.date)+' — '+x.holiday))];if(hol.length){doc.setFont('helvetica','bold');doc.text('FERIADOS APLICÁVEIS NO MÊS',14,y);doc.setFont('helvetica','normal');doc.text(hol,14,y+6)}let sy=Math.max(y+25,doc.internal.pageSize.getHeight()-17);doc.line(25,sy-5,100,sy-5);doc.line(190,sy-5,265,sy-5);doc.text('Assinatura do profissional',62,sy,{align:'center'});doc.text('Responsável / Coordenação',227,sy,{align:'center'});return doc.output('arraybuffer')}
+async function generate(zipMode){let ok=entries.filter(x=>x.confirmed);if(!ok.length){alert('Não há registros confirmados.');return}let issues=audit(entries);if(issues.length&&!confirm('Foram encontrados conflitos:\\n'+issues.join('\\n')+'\\nDeseja continuar mesmo assim?'))return;let fmt=$('format').value,groups={};ok.forEach(x=>{let k=x.professional+'|||'+x.month;(groups[k]??=[]).push(x)});let zip=zipMode?new JSZip():null;for(let k of Object.keys(groups)){let [name,mk]=k.split('|||'),full=entries.filter(x=>x.professional===name&&x.month===mk),safe=name.replace(/[^a-z0-9]+/gi,'_'),base=safe+'_'+mk;if(fmt!=='pdf'){let b=exportXlsx(name,mk,full);if(zip)zip.file(base+'.xlsx',b);else download(b,base+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}if(fmt!=='xlsx'){let b=exportPdf(name,mk,full);if(zip)zip.file(base+'.pdf',b);else download(b,base+'.pdf','application/pdf')}}if(zip){let blob=await zip.generateAsync({type:'blob'});download(blob,'Folhas_de_ponto_Instituto_Chaya.zip','application/zip')} $('exportMsg').textContent='Arquivos gerados a partir dos registros confirmados. Confira antes de assinar.'}
+function download(data,name,type){let blob=data instanceof Blob?data:new Blob([data],{type});let url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}
+$('generateBtn').onclick=()=>generate(false);$('zipBtn').onclick=()=>generate(true);
+</script>
+</body>
+</html>
