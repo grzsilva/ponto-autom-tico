@@ -11,7 +11,7 @@ header h1{font-size:22px;margin:0 0 5px}header p{margin:0;color:#d9e4ec}
 main{max-width:1200px;margin:22px auto;padding:0 18px 50px}.panel{background:white;border:1px solid var(--line);border-radius:9px;padding:18px;margin:0 0 16px;box-shadow:0 2px 7px #19364f0a}
 h2{font-size:17px;color:var(--navy);margin:0 0 13px}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:12px}.field{display:flex;flex-direction:column;gap:5px}.field label{font-size:12px;font-weight:bold;color:#435565}
-input,select,button{font:inherit}input[type=text],input[type=date],input[type=time],select{border:1px solid #bac7d1;border-radius:6px;padding:9px;background:white;min-width:0;width:100%}
+input,select,button{font:inherit}input[type=text],input[type=date],input[type=month],input[type=time],select{border:1px solid #bac7d1;border-radius:6px;padding:9px;background:white;min-width:0;width:100%}
 input[type=file]{max-width:100%}
 button{border:0;border-radius:6px;padding:10px 14px;background:var(--blue);color:white;font-weight:bold;cursor:pointer}
 button.secondary{background:#e7edf2;color:var(--navy);border:1px solid var(--line)}
@@ -54,8 +54,8 @@ footer{max-width:1200px;margin:auto;padding:0 18px 25px;color:var(--muted);font-
  <div class="field"><label for="professional">Profissional</label><select id="professional"><option value="">Todos os profissionais do filtro</option></select></div>
  <div class="field"><label for="mode">Escopo</label><select id="mode"><option value="nucleus" selected>Todos os profissionais do núcleo selecionado</option><option value="one">Somente um profissional</option><option value="pair">Instrutor e auxiliar vinculado</option><option value="all">Todos da planilha</option></select></div>
  <div class="field"><label for="periodMode">Período</label><select id="periodMode"><option value="one">Somente uma competência</option><option value="many">Várias competências</option><option value="all">Todo período disponível</option></select></div>
- <div class="field"><label for="month">Competência inicial / única</label><select id="month"></select></div>
- <div class="field"><label for="monthEnd">Competência final (vários meses)</label><select id="monthEnd"></select></div>
+ <div class="field"><label for="month">Competência inicial / única</label><input type="month" id="month" min="1900-01" max="9999-12"></div>
+ <div class="field"><label for="monthEnd">Competência final (vários meses)</label><input type="month" id="monthEnd" min="1900-01" max="9999-12"></div>
 </div>
 <div class="hint">Ao escolher um núcleo, a lista de profissionais é filtrada imediatamente. Escolher um profissional limita a geração a ele, em qualquer escopo.</div>
 <label class="checkline"><input type="checkbox" id="autoFillSchedule" checked> <b>Preencher Entrada, Saída e Horas pela grade de horários</b></label>
@@ -150,10 +150,10 @@ const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 function parseMonth(v){
  if(v instanceof Date&&!isNaN(v))return `${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,'0')}`;
  const s=String(v??'').trim().toLowerCase();
- const m=s.match(/(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*[\/\s-]*(20\d{2})/);
+ const m=s.match(/(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-z]*[\/\s-]*((?:19|[2-9]\d)\d{2})/);
  if(m)return `${m[2]}-${String(MONTHS.indexOf(m[1])+1).padStart(2,'0')}`;
- const d=s.match(/(20\d{2})[-/](\d{1,2})/);
- if(d)return `${d[1]}-${String(+d[2]).padStart(2,'0')}`;
+ const d=s.match(/((?:19|[2-9]\d)\d{2})[-/](\d{1,2})/);
+ if(d&&+d[2]>=1&&+d[2]<=12)return `${d[1]}-${String(+d[2]).padStart(2,'0')}`;
  if(typeof v==='number'&&window.XLSX){const dt=XLSX.SSF.parse_date_code(v);if(dt)return `${dt.y}-${String(dt.m).padStart(2,'0')}`}
  return '';
 }
@@ -267,8 +267,6 @@ function demo(){
 function populateFilters(){
  const nuclei=[...new Set(state.records.map(r=>r.nucleus))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
  $('nucleus').innerHTML='<option value="">Todos os núcleos</option>'+nuclei.map(n=>`<option>${escapeHtml(n)}</option>`).join('');
- const opts=state.months.map(m=>`<option value="${m}">${monthLabel(m)}</option>`).join('');
- $('month').innerHTML=opts;$('monthEnd').innerHTML=opts;
  if(state.months.length){$('month').value=state.months[0];$('monthEnd').value=state.months[state.months.length-1]}
  populateProfessionals();
 }
@@ -281,11 +279,20 @@ function selectedMonths(){
  if(!state.months.length)return[];
  const p=$('periodMode').value;
  if(p==='all')return[...state.months];
- if(p==='one')return[$('month').value].filter(Boolean);
- let a=state.months.indexOf($('month').value),b=state.months.indexOf($('monthEnd').value);
- if(a<0||b<0)return[];
- if(a>b){[a,b]=[b,a]}
- return state.months.slice(a,b+1);
+ const valid=m=>/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(m)&&m>='1900-01'&&m<='9999-12';
+ let a=$('month').value,b=$('monthEnd').value;
+ if(!valid(a))return[];
+ if(p==='one')return[a];
+ if(!valid(b))return[];
+ if(a>b)[a,b]=[b,a];
+ let [y,m]=a.split('-').map(Number),out=[];
+ while(y<=9999){
+  const k=`${y}-${String(m).padStart(2,'0')}`;
+  if(k>b)break;
+  out.push(k);
+  if(++m===13){m=1;y++}
+ }
+ return out;
 }
 function selectedPeople(){
  const n=$('nucleus').value,prof=$('professional').value,mode=$('mode').value;
@@ -347,14 +354,25 @@ function makeScheduleRows(rec,month){
  out.forEach(row=>fillRow(rec,month,row));
  return out;
 }
+function referenceMonth(month){
+ if(state.months.includes(month))return month;
+ const number=m=>{const [y,n]=m.split('-').map(Number);return y*12+n};
+ return state.months.reduce((best,m)=>!best||Math.abs(number(m)-number(month))<Math.abs(number(best)-number(month))?m:best,'');
+}
+function recordsForMonth(month,records){
+ const ref=referenceMonth(month);
+ return records.filter(r=>r.month===ref).map(r=>ref===month?r:{...r,month,referenceMonth:ref});
+}
 function getOutputRecords(){
- const months=selectedMonths(),seen=new Set(),out=[];
- selectedPeople().forEach(rec=>{
-  if(!months.includes(rec.month))return;
-  const k=rec.nucleus+'|'+rec.month+'|'+rec.name;
-  if(seen.has(k))return;
-  seen.add(k);
-  out.push({rec,rows:makeScheduleRows(rec,rec.month),holidays:holidaysFor(rec.month,rec)});
+ const months=selectedMonths(),seen=new Set(),out=[],people=selectedPeople();
+ months.forEach(month=>{
+  ensureHolidays(+month.slice(0,4));
+  recordsForMonth(month,people).forEach(rec=>{
+   const k=rec.nucleus+'|'+rec.month+'|'+rec.name;
+   if(seen.has(k))return;
+   seen.add(k);
+   out.push({rec,rows:makeScheduleRows(rec,rec.month),holidays:holidaysFor(rec.month,rec)});
+  });
  });
  return out.sort((a,b)=>a.rec.month.localeCompare(b.rec.month)||a.rec.name.localeCompare(b.rec.name,'pt-BR'));
 }
@@ -376,6 +394,7 @@ function countConflicts(rows){
 function review(){
  if(!state.records.length)return;
  const items=getOutputRecords();
+ renderHolidays();
  const totalRows=items.reduce((s,i)=>s+i.rows.length,0);
  const holidaysCount=items.reduce((s,i)=>s+i.holidays.length,0);
  const conflicts=items.reduce((s,i)=>s+countConflicts(i.rows),0);
@@ -391,12 +410,14 @@ function review(){
   const worked=i.rows.reduce((s,r)=>s+r.actual,0);
   const punches=i.rows.filter(r=>r.source==='Batida efetiva informada').length;
   const obs=[`${i.holidays.length} data(s) cadastrada(s)`,`${punches} batida(s) efetiva(s)`];
+  if(i.rec.referenceMonth)obs.push('Grade prevista de '+monthLabel(i.rec.referenceMonth));
   if(!i.rec.address)obs.push(manualLocation()?'local manual':'sem local identificado');
   return `<tr><td>${escapeHtml(i.rec.name)}</td><td>${escapeHtml(i.rec.nucleus)}</td><td>${monthLabel(i.rec.month)}</td><td>${fmtMinutes(lesson)}</td><td>${fmtMinutes(plan)}</td><td>${escapeHtml(cargaLabel(i.rec))}</td><td>${fmtMinutes(worked)}</td><td>${escapeHtml(obs.join('; '))}</td></tr>`;
  }).join(''):'<tr><td colspan="8">Nenhuma folha corresponde aos filtros. Confira núcleo, profissional e período.</td></tr>';
  $('reviewSummary').className='status '+(outside||conflicts?'warning':'success');
  $('reviewSummary').textContent=`Conferência: ${items.length} folha(s); ${totalRows} atividade(s) na grade; ${holidaysCount} ocorrência(s) de data cadastrada; ${conflicts} sobreposição(ões) de horário na grade; ${outside} registro(s) efetivo(s) fora da tolerância de ±10 minutos.`+
   (simCount?` ${simCount} atividade(s) com variação didática, identificadas como exemplo nos documentos.`:'')+
+  (items.some(i=>i.rec.referenceMonth)?' Competências sem grade importada usam a competência mais próxima como previsão. Confira os horários e vínculos.':'')+
   ' Datas identificadas não excluem atividades da folha.';
 }
 
@@ -420,7 +441,7 @@ $('addPunch').onclick=()=>{
  const name=$('punchPerson').value,date=$('punchDate').value,start=$('punchStart').value,end=$('punchEnd').value;
  if(!name||!date||!start||!end){alert('Preencha profissional, data, entrada e saída.');return}
  if(end===start){alert('Entrada e saída não podem ser iguais.');return}
- const month=date.slice(0,7),rec=state.records.find(r=>r.name===name&&r.month===month);
+ const month=date.slice(0,7),rec=recordsForMonth(month,state.records).find(r=>r.name===name);
  if(!rec){alert('Não existe grade deste profissional nesta competência.');return}
  const matches=makeScheduleRows(rec,month).filter(x=>dateKey(x.date)===date);
  if(!matches.length){alert('Não há atividade prevista para esta data na grade importada. A batida não foi associada.');return}
@@ -467,7 +488,7 @@ async function exportXlsx(item){
 
  // Cabeçalho (mesma ordem do PDF)
  let r=add(['FOLHA DE PONTO']);merge(r,0,8);heights[r]=24;
- r=add([`Projeto: ${projectName()}  |  Competência: ${monthLabel(rec.month)}`]);merge(r,0,8);
+ r=add([`Projeto: ${projectName()}  |  Competência: ${monthLabel(rec.month)}${rec.referenceMonth?` | Grade prevista: ${monthLabel(rec.referenceMonth)}`:''}`]);merge(r,0,8);
  r=add([sim?BANNER_SIM:(auto?BANNER_GRADE:'')]);merge(r,0,8);
  add([]);
 
@@ -565,7 +586,7 @@ function exportPdf(item){
  doc.setFont('helvetica','bold');doc.setFontSize(16);
  doc.text('FOLHA DE PONTO',148.5,13,{align:'center'});
  doc.setFont('helvetica','normal');doc.setFontSize(9);
- doc.text(pdfTxt(`Projeto: ${projectName()}  |  Competência: ${monthLabel(rec.month)}`),148.5,19,{align:'center'});
+ doc.text(pdfTxt(`Projeto: ${projectName()}  |  Competência: ${monthLabel(rec.month)}${rec.referenceMonth?` | Grade prevista: ${monthLabel(rec.referenceMonth)}`:''}`),148.5,19,{align:'center'});
  let startY=24;
  if(sim||auto){
   doc.setFont('helvetica','bold');doc.setFontSize(8);
